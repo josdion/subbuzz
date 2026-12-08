@@ -83,13 +83,13 @@ namespace subbuzz.Providers.Http
                 using (HttpResponseMessage response = await _httpClient.SendAsync(reqMsg, cancellationToken).ConfigureAwait(false))
                 {
                     //_logger.LogDebug($"Response for {reqMsg.RequestUri}, {response}");
-                    if (IsRedirect(response.StatusCode) && response.Headers.Location.AbsoluteUri.IsNotNullOrWhiteSpace() && redirect++ < _maxRedirects)
+                    if (IsRedirect(response.StatusCode) &&
+                        response.Headers.Location is Uri location &&
+                        redirect < _maxRedirects)
                     {
+                        redirect++;
                         redirectMethod = reqMsg.Method;
-                        redirectUri = response.Headers.Location;
-
-                        if (!redirectUri.IsAbsoluteUri)
-                            redirectUri = new Uri(reqMsg.RequestUri, redirectUri);
+                        redirectUri = ResolveRedirect(reqMsg.RequestUri, location);
 
                         if (response.StatusCode == HttpStatusCode.RedirectMethod)
                             redirectMethod = HttpMethod.Get;
@@ -116,6 +116,9 @@ namespace subbuzz.Providers.Http
                 }
             }
         }
+
+        internal static Uri ResolveRedirect(Uri requestUri, Uri location)
+            => location.IsAbsoluteUri ? location : new Uri(requestUri, location);
 
         protected Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
             _httpClient.SendAsync(request, cancellationToken);

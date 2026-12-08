@@ -72,7 +72,12 @@ namespace subbuzz.Providers
 
         public async Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
         {
-            return await _downloader.GetSubtitles(id, cancellationToken).ConfigureAwait(false);
+            var link = Http.RequestSub.FromId(id);
+            var apiKey = GetOptions().SubdlApiKey;
+            if (apiKey.IsNotNullOrWhiteSpace())
+                link.Headers = new Dictionary<string, string> { { "x-api-key", apiKey } };
+
+            return await _downloader.GetSubtitles(link, cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IEnumerable<RemoteSubtitleInfo>> Search(SubtitleSearchRequest request,
@@ -233,6 +238,7 @@ namespace subbuzz.Providers
                 {
                     Url = DownloadUrl + subItem.Url,
                     Referer = ServerUrl + subItem.SubPage,
+                    Headers = new Dictionary<string, string> { { "x-api-key", apiKey } },
                     Type = Http.RequestType.GET,
                     CacheRegion = CacheRegionSub,
                     CacheLifespan = GetOptions().Cache.GetSubLife(),
@@ -242,6 +248,8 @@ namespace subbuzz.Providers
 
                 using (var files = await _downloader.GetArchiveFiles(link, cancellationToken).ConfigureAwait(false))
                 {
+                    // Keep credentials out of the subtitle ID returned to Jellyfin clients.
+                    link.Headers = null;
                     int subFilesCount = files.SubCount;
                     foreach (var file in files)
                     {

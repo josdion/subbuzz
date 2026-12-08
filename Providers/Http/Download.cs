@@ -30,9 +30,11 @@ namespace subbuzz.Providers.Http
             Timeout = 20;
         }
 
-        public async Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
+        public Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
+            => GetSubtitles(RequestSub.FromId(id), cancellationToken);
+
+        internal async Task<SubtitleResponse> GetSubtitles(RequestSub link, CancellationToken cancellationToken)
         {
-            var link = RequestSub.FromId(id);
             using (var files = await GetArchiveFiles(link, cancellationToken))
             {
                 foreach (File file in files)
@@ -56,7 +58,7 @@ namespace subbuzz.Providers.Http
                 }
             }
 
-            throw new Exception($"File not found! {id}");
+            throw new Exception($"File not found! {link.Url}");
         }
 
         public async Task<FileList> GetArchiveFiles(RequestSub link, CancellationToken cancellationToken)
