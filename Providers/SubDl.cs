@@ -72,7 +72,8 @@ namespace subbuzz.Providers
 
         public async Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
         {
-            var link = Http.RequestSub.FromId(id);
+            // A blank id deserializes to null; fail clearly instead of throwing NRE below.
+            var link = Http.RequestSub.FromId(id) ?? throw new ArgumentException($"Invalid subtitle id: '{id}'", nameof(id));
             var apiKey = GetOptions().SubdlApiKey;
             if (apiKey.IsNotNullOrWhiteSpace())
                 link.Headers = new Dictionary<string, string> { { "x-api-key", apiKey } };
