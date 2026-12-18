@@ -12,6 +12,7 @@ using subbuzz.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -119,13 +120,16 @@ namespace subbuzz.Providers
         {
             var res = new List<SubtitleInfo>();
             
-            var (showId, showName) = await GetShowId(si, cancellationToken).ConfigureAwait(false);
-            if (showId.IsNullOrWhiteSpace() || showName.IsNullOrWhiteSpace()) 
+            var (showIds, showName) = await GetShowIds(si, cancellationToken).ConfigureAwait(false);
+            if (showIds == null || showName.IsNullOrWhiteSpace())
             { 
                 return res; 
             }
             
-            var episodes = await GetEpisodes(showId!, showName!, si, cancellationToken).ConfigureAwait(false);
+            var episodes = new List<SearchResultItem>();
+            foreach (var showId in showIds)
+                episodes.AddRange(await GetEpisodes(showId, showName!, si, cancellationToken).ConfigureAwait(false));
+
             foreach (var episode in episodes)
             {
                 if (episode.Season != si.SeasonNumber) continue;
@@ -203,10 +207,8 @@ namespace subbuzz.Providers
             return item;
         }
 
-        private async Task<Dictionary<string, string>> GetShows(CancellationToken cancellationToken)
+        private async Task<Dictionary<string, List<string>>> GetShows(CancellationToken cancellationToken)
         {
-            Dictionary<string, string> shows = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
             var link = new Http.RequestCached
             {
                 Url = ServerUrl + "/",
@@ -217,18 +219,7 @@ namespace subbuzz.Providers
             };
 
             using var resp = await _downloader.GetResponse(link, cancellationToken).ConfigureAwait(false);
-
-            var config = AngleSharp.Configuration.Default;
-            var context = BrowsingContext.New(config);
-            var parser = new HtmlParser(context);
-            var htmlDoc = parser.ParseDocument(resp.Content);
-            var qsShow = htmlDoc?.QuerySelector("#qsShow");
-            if (qsShow == null) return shows;
-
-            foreach (var option in qsShow.QuerySelectorAll("option"))
-            {
-                shows.Add(option.TextContent.Trim(new char[] { ' ', '\t', '\n' }), option.GetAttribute("value"));
-            }
+            var shows = ParseShows(resp.Content);
 
             if (shows.Count > 6000)
                 _downloader.AddResponseToCache(link, resp);
@@ -236,7 +227,35 @@ namespace subbuzz.Providers
             return shows;
         }
 
-        private async Task<(string?, string?)> GetShowId(SearchInfo si, CancellationToken cancellationToken)
+        // Show name -> show ids. Addic7ed can list the same show name more than once (e.g. differing
+        // only in letter case), so a name may have several ids, each holding part of the subtitles.
+        internal static Dictionary<string, List<string>> ParseShows(Stream content)
+        {
+            var shows = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+
+            var config = AngleSharp.Configuration.Default;
+            var context = BrowsingContext.New(config);
+            var parser = new HtmlParser(context);
+            var htmlDoc = parser.ParseDocument(content);
+            var qsShow = htmlDoc?.QuerySelector("#qsShow");
+            if (qsShow == null) return shows;
+
+            foreach (var option in qsShow.QuerySelectorAll("option"))
+            {
+                string name = option.TextContent.Trim(new char[] { ' ', '\t', '\n' });
+                string id = option.GetAttribute("value");
+                if (id.IsNullOrWhiteSpace()) continue;
+
+                if (!shows.TryGetValue(name, out var ids))
+                    shows.Add(name, new List<string> { id });
+                else if (!ids.Contains(id))
+                    ids.Add(id);
+            }
+
+            return shows;
+        }
+
+        private async Task<(List<string>?, string?)> GetShowIds(SearchInfo si, CancellationToken cancellationToken)
         {
             var shows = await GetShows(cancellationToken).ConfigureAwait(false);
 
