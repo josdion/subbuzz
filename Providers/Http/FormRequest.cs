@@ -31,6 +31,10 @@ namespace subbuzz.Providers.Http
         public string Referer { get; set; } = string.Empty;
         public RequestType Type { get; set; } = RequestType.GET;
         public Dictionary<string, string>? Params { get; set; } = null;
+
+        // Not serialized: headers may carry credentials, which must stay out of the subtitle ids
+        // handed to clients. Providers pass them again when the subtitle is downloaded.
+        [JsonIgnore]
         public Dictionary<string, string>? Headers { get; set; } = null;
 
         public HttpMethod GetHttpMethod()
@@ -61,8 +65,7 @@ namespace subbuzz.Providers.Http
             HttpMethod method = redirectMethod ?? GetHttpMethod();
             var reqMsg = new HttpRequestMessage(method, redirectUri ?? BuildUrl());
             reqMsg.Headers.Host = reqMsg.RequestUri.Host;
-            var initialUri = new Uri(BuildUrl(), UriKind.Absolute);
-            bool sameOrigin = IsSameOrigin(initialUri, reqMsg.RequestUri);
+            bool sameOrigin = redirectUri == null || IsSameOrigin(new Uri(BuildUrl()), reqMsg.RequestUri);
 
             if (method == HttpMethod.Post && Params.IsNotNullOrEmpty())
                 reqMsg.Content = new FormUrlEncodedContent(Params);
@@ -151,12 +154,8 @@ namespace subbuzz.Providers.Http
         }
 
         public static RequestSub FromId(string id)
-        {
-            if (id.IsNotNullOrWhiteSpace())
-                return Utils.Base64UrlDecode<RequestSub>(id);
-
-            return default;
-        }
+            => (id.IsNotNullOrWhiteSpace() ? Utils.Base64UrlDecode<RequestSub>(id) : null)
+                ?? throw new FormatException($"Invalid Id: '{id}'");
 
         public override string ToString()
         {

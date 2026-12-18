@@ -70,15 +70,12 @@ namespace subbuzz.Providers
             SubDlApi.RequestHelperInstance = new RequestHelper(logger, version);
         }
 
+        private static Dictionary<string, string>? ApiKeyHeaders(string apiKey)
+            => apiKey.IsNullOrWhiteSpace() ? null : new Dictionary<string, string> { { "x-api-key", apiKey } };
+
         public async Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
         {
-            // A blank id deserializes to null; fail clearly instead of throwing NRE below.
-            var link = Http.RequestSub.FromId(id) ?? throw new ArgumentException($"Invalid subtitle id: '{id}'", nameof(id));
-            var apiKey = GetOptions().SubdlApiKey;
-            if (apiKey.IsNotNullOrWhiteSpace())
-                link.Headers = new Dictionary<string, string> { { "x-api-key", apiKey } };
-
-            return await _downloader.GetSubtitles(link, cancellationToken).ConfigureAwait(false);
+            return await _downloader.GetSubtitles(id, ApiKeyHeaders(GetOptions().SubdlApiKey), cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IEnumerable<RemoteSubtitleInfo>> Search(SubtitleSearchRequest request,
@@ -239,7 +236,7 @@ namespace subbuzz.Providers
                 {
                     Url = DownloadUrl + subItem.Url,
                     Referer = ServerUrl + subItem.SubPage,
-                    Headers = new Dictionary<string, string> { { "x-api-key", apiKey } },
+                    Headers = ApiKeyHeaders(apiKey),
                     Type = Http.RequestType.GET,
                     CacheRegion = CacheRegionSub,
                     CacheLifespan = GetOptions().Cache.GetSubLife(),
@@ -249,8 +246,6 @@ namespace subbuzz.Providers
 
                 using (var files = await _downloader.GetArchiveFiles(link, cancellationToken).ConfigureAwait(false))
                 {
-                    // Keep credentials out of the subtitle ID returned to Jellyfin clients.
-                    link.Headers = null;
                     int subFilesCount = files.SubCount;
                     foreach (var file in files)
                     {

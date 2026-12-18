@@ -5,6 +5,7 @@ using subbuzz.Configuration;
 using subbuzz.Extensions;
 using subbuzz.Helpers;
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
@@ -31,10 +32,14 @@ namespace subbuzz.Providers.Http
         }
 
         public Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
-            => GetSubtitles(RequestSub.FromId(id), cancellationToken);
+            => GetSubtitles(id, null, cancellationToken);
 
-        internal async Task<SubtitleResponse> GetSubtitles(RequestSub link, CancellationToken cancellationToken)
+        // headers: sent with the download request only, as subtitle ids never contain them (e.g. API keys)
+        public async Task<SubtitleResponse> GetSubtitles(string id, Dictionary<string, string>? headers, CancellationToken cancellationToken)
         {
+            var link = RequestSub.FromId(id);
+            link.Headers = headers;
+
             using (var files = await GetArchiveFiles(link, cancellationToken))
             {
                 foreach (File file in files)
@@ -58,7 +63,7 @@ namespace subbuzz.Providers.Http
                 }
             }
 
-            throw new Exception($"File not found! {link.Url}");
+            throw new Exception($"File '{link.File}' not found in {link.Url}");
         }
 
         public async Task<FileList> GetArchiveFiles(RequestSub link, CancellationToken cancellationToken)

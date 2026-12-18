@@ -76,15 +76,12 @@ namespace subbuzz.Providers
             return si.LanguageInfo.DisplayName.ToLowerInvariant();
         }
 
+        private static Dictionary<string, string>? ApiKeyHeaders(string apiKey)
+            => apiKey.IsNullOrWhiteSpace() ? null : new Dictionary<string, string> { { "X-API-Key", apiKey } };
+
         public async Task<SubtitleResponse> GetSubtitles(string id, CancellationToken cancellationToken)
         {
-            // A blank id deserializes to null; fail clearly instead of throwing NRE below.
-            var link = Http.RequestSub.FromId(id) ?? throw new ArgumentException($"Invalid subtitle id: '{id}'", nameof(id));
-            var apiKey = GetOptions().SubSourceApiKey;
-            if (apiKey.IsNotNullOrWhiteSpace())
-                link.Headers = new Dictionary<string, string> { { "X-API-Key", apiKey } };
-
-            return await _downloader.GetSubtitles(link, cancellationToken).ConfigureAwait(false);
+            return await _downloader.GetSubtitles(id, ApiKeyHeaders(GetOptions().SubSourceApiKey), cancellationToken).ConfigureAwait(false);
         }
 
         public async Task<IEnumerable<RemoteSubtitleInfo>> Search(SubtitleSearchRequest request,
@@ -224,13 +221,11 @@ namespace subbuzz.Providers
                     CacheLifespan = GetOptions().Cache.GetSubLife(),
                     Lang = si.GetLanguageTag(),
                     FpsVideo = si.VideoFps,
-                    Headers = new Dictionary<string, string> { { "X-API-Key", apiKey } }
+                    Headers = ApiKeyHeaders(apiKey),
                 };
 
                 using (var files = await _downloader.GetArchiveFiles(link, cancellationToken).ConfigureAwait(false))
                 {
-                    // Keep credentials out of the subtitle ID returned to Jellyfin clients.
-                    link.Headers = null;
                     int subFilesCount = files.SubCount;
                     foreach (var file in files)
                     {
