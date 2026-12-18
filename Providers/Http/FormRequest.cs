@@ -19,6 +19,14 @@ namespace subbuzz.Providers.Http
 
     public class FormRequest
     {
+        private static readonly HashSet<string> SensitiveHeaders = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "Authorization",
+            "Proxy-Authorization",
+            "api-key",
+            "x-api-key",
+        };
+
         public string Url { get; set; } = string.Empty;
         public string Referer { get; set; } = string.Empty;
         public RequestType Type { get; set; } = RequestType.GET;
@@ -53,6 +61,8 @@ namespace subbuzz.Providers.Http
             HttpMethod method = redirectMethod ?? GetHttpMethod();
             var reqMsg = new HttpRequestMessage(method, redirectUri ?? BuildUrl());
             reqMsg.Headers.Host = reqMsg.RequestUri.Host;
+            var initialUri = new Uri(BuildUrl(), UriKind.Absolute);
+            bool sameOrigin = IsSameOrigin(initialUri, reqMsg.RequestUri);
 
             if (method == HttpMethod.Post && Params.IsNotNullOrEmpty())
                 reqMsg.Content = new FormUrlEncodedContent(Params);
@@ -64,12 +74,20 @@ namespace subbuzz.Providers.Http
             {
                 foreach (var hdr in Headers)
                 {
+                    if (!sameOrigin && SensitiveHeaders.Contains(hdr.Key))
+                        continue;
+
                     reqMsg.Headers.TryAddWithoutValidation(hdr.Key, hdr.Value);
                 }
             }
             
             return reqMsg;
         }
+
+        private static bool IsSameOrigin(Uri first, Uri second)
+            => first.Scheme.Equals(second.Scheme, StringComparison.OrdinalIgnoreCase)
+                && first.IdnHost.Equals(second.IdnHost, StringComparison.OrdinalIgnoreCase)
+                && first.Port == second.Port;
 
         public override string ToString()
         {

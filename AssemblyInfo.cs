@@ -1,5 +1,8 @@
 using System;
 using System.Reflection;
+using System.Runtime.CompilerServices;
+
+[assembly: InternalsVisibleTo("subbuzz.tests")]
 
 [assembly: System.Reflection.AssemblyCompanyAttribute("subbuzz")]
 [assembly: System.Reflection.AssemblyCopyrightAttribute("Copyright © josdion, 2026")]
